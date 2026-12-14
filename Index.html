@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>בנק המשפחה — חיסכון וריבית לילדים</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+    body {
+      font-family: 'Heebo', 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="piggy-bank" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 truncate">בנק המשפחה — חיסכון וריבית</h1>
+          <p id="headerSubtitle" class="text-xs text-slate-500 hidden sm:block">מעקב הפקדות, שעות עבודה ואישורי הורים</p>
+        </div>
+      </div>
+
+      <div id="headerControls" class="hidden items-center gap-2 shrink-0">
+        <!-- Calc Date Picker -->
+        <div class="hidden md:flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-lg border border-slate-200">
+          <label for="calcDateInput" class="text-xs font-medium text-slate-600 whitespace-nowrap">תאריך חישוב:</label>
+          <input type="date" id="calcDateInput" class="bg-transparent text-xs font-semibold text-slate-800 focus:outline-none tabular-nums" />
+        </div>
+
+        <!-- Cloud Sync Status Pill -->
+        <div id="cloudStatusBadge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+          <span id="cloudStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <span id="cloudStatusText">מצב מקומי</span>
+        </div>
+
+        <!-- Current User Pill -->
+        <div id="currentUserBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
+          <i data-lucide="user" class="w-4 h-4"></i>
+          <span id="currentUserName"></span>
+        </div>
+
+        <!-- Switch User / Logout -->
+        <button id="switchUserBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer bg-slate-900 text-white hover:bg-slate-800">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <span>החלף משתמש</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Calc Date Bar (only when logged in) -->
+  <div id="mobileDateBar" class="hidden md:hidden bg-white border-b border-slate-200 px-4 py-2 items-center justify-between">
+    <label for="calcDateInputMobile" class="text-xs font-medium text-slate-600">חישוב ריבית נכון לתאריך:</label>
+    <input type="date" id="calcDateInputMobile" class="bg-slate-100 px-2.5 py-1 rounded-md text-xs font-semibold text-slate-800 border border-slate-200 tabular-nums" />
+  </div>
+
+  <!-- VIEW 1: LOGIN / USER SELECTION SCREEN -->
+  <main id="loginScreen" class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 py-10 flex flex-col justify-center">
+    <div class="text-center mb-8">
+      <div class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto mb-4 shadow-md">
+        <i data-lucide="wallet" class="w-7 h-7"></i>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-extrabold text-slate-900">מי נכנס לחשבון?</h2>
+      <p class="text-sm text-slate-500 mt-1.5">כל ילד רואה רק את החסכונות והעבודות שלו. הורה/ADMIN מנהל ומאשר שעות.</p>
+    </div>
+
+    <div id="userLoginCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+      <!-- Populated dynamically -->
+    </div>
+
+    <!-- Admin Card -->
+    <div class="max-w-md mx-auto w-full">
+      <button id="selectAdminLoginBtn" type="button"
+        class="w-full bg-slate-900 hover:bg-slate-800 text-white rounded-2xl p-4 flex items-center justify-between shadow-sm transition cursor-pointer">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div class="text-right">
+            <div class="font-bold text-base">כניסת הורה / ADMIN</div>
+            <div class="text-xs text-slate-300">ניהול ילדים, אישור שעות עבודה והגדרות</div>
+          </div>
+        </div>
+        <span id="pendingBadgeLogin" class="hidden px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500 text-slate-950"></span>
+      </button>
+    </div>
+  </main>
+
+  <!-- VIEW 2: DASHBOARD (CHILD OR ADMIN) -->
+  <div id="dashboardView" class="hidden flex-1 flex-col">
+    <!-- Admin Status Banner (visible only in Admin mode) -->
+    <div id="adminBanner" class="hidden bg-amber-50 border-b border-amber-200">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-amber-900 text-xs sm:text-sm font-medium">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-amber-200 text-amber-900">
+            <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          </span>
+          <span><strong>מצב ADMIN פעיל</strong> — צפייה בכל הילדים, אישור שעות עבודה, הוספת ילדים ועריכת ריביות.</span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="openAddChildBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition cursor-pointer">
+            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+            הוסף ילד חדש
+          </button>
+          <button id="openAdminSettingsBtn" type="button" class="px-2.5 py-1 rounded-md bg-white border border-amber-300 text-amber-900 text-xs font-semibold hover:bg-amber-100 transition cursor-pointer">
+            הגדרות וגיבוי
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+      <!-- ADMIN ONLY: Pending Approvals Queue -->
+      <section id="adminApprovalsSection" class="hidden bg-white rounded-2xl border-2 border-amber-300 shadow-sm overflow-hidden">
+        <div class="bg-amber-50 px-4 sm:px-6 py-3 border-b border-amber-200 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="bell-ring" class="w-5 h-5 text-amber-600"></i>
+            <h2 class="font-bold text-amber-950 text-base">שעות עבודה שממתינות לאישור שלך</h2>
+          </div>
+          <span id="pendingCountChip" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-200 text-amber-950"></span>
+        </div>
+        <div id="pendingApprovalsList" class="divide-y divide-slate-100">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- ADMIN ONLY: Child Filter Bar -->
+      <section id="adminChildSelectorSection" class="hidden bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-bold text-slate-500">צפייה בנתוני ילד/ה:</span>
+            <div id="adminChildPills" class="flex items-center gap-2 flex-wrap">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+          <button id="editSelectedChildBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 text-xs font-semibold transition cursor-pointer">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+            ערוך פרטי ילד / קוד כניסה
+          </button>
+        </div>
+      </section>
+
+      <!-- Summary Cards (Scoped to the logged-in child, or selected child in Admin, plus All-Family in Admin) -->
+      <section aria-label="סיכום חשבונות">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="summaryGrid">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+      <!-- Account Tabs & Details -->
+      <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="border-b border-slate-200 px-4 sm:px-6 pt-4 pb-0 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 overflow-x-auto pb-3 sm:pb-0" id="accountTabs" role="tablist">
+            <!-- Populated dynamically -->
+          </div>
+          <div id="adminAddAccountWrap" class="hidden pb-3">
+            <button id="addAccountBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition cursor-pointer">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i>
+              חשבון חדש לילד
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Account Body -->
+        <div class="p-4 sm:p-6 space-y-6">
+          <!-- Account Header & Actions -->
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="activeAccountTitle" class="text-xl font-bold text-slate-900"></h2>
+                <span id="activeAccountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+              </div>
+              <p id="activeAccountMeta" class="text-sm text-slate-500 mt-1"></p>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <!-- Child Action: Submit Work Hours (only on work accounts when logged in as child) -->
+              <button id="childSubmitWorkBtn" type="button" class="hidden inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 text-sm font-semibold shadow-sm transition cursor-pointer">
+                <i data-lucide="clock" class="w-4 h-4"></i>
+                <span>דיווח שעות עבודה לאישור</span>
+              </button>
+
+              <!-- Admin Actions -->
+              <div id="adminAccountActions" class="hidden flex items-center gap-2 flex-wrap">
+                <button id="addEntryBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 text-sm font-semibold shadow-sm transition cursor-pointer">
+                  <i data-lucide="plus" class="w-4 h-4"></i>
+                  <span id="addEntryBtnText">הוסף הפקדה</span>
+                </button>
+                <button id="editAccountParamsBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 text-sm font-semibold transition cursor-pointer">
+                  <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                  עריכת פרמטרים
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Account KPI Row -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="accountKpiGrid">
+            <!-- Populated dynamically -->
+          </div>
+
+          <!-- Goal Progress Card -->
+          <div id="goalSection" class="hidden bg-gradient-to-l from-indigo-50 to-slate-50 rounded-xl border border-indigo-100 p-4 sm:p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <i data-lucide="target" class="w-5 h-5 text-indigo-600"></i>
+                <h3 id="goalTitle" class="font-bold text-slate-900 text-sm sm:text-base">חישוב הגעה ליעד</h3>
+              </div>
+              <span id="goalPercentLabel" class="text-sm font-bold text-indigo-700 tabular-nums"></span>
+            </div>
+            <div class="w-full h-3 bg-white rounded-full overflow-hidden border border-indigo-100 mb-4">
+              <div id="goalProgressBar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm" id="goalMetricsGrid">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- Chart + Table Layout -->
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Deposits / Work Table -->
+            <div class="lg:col-span-2 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="font-bold text-slate-800 text-base">פירוט תנועות וריבית</h3>
+                <span id="entriesCountLabel" class="text-xs font-medium text-slate-500"></span>
+              </div>
+              <div class="border border-slate-200 rounded-xl overflow-hidden">
+                <div class="overflow-x-auto">
+                  <table class="w-full text-sm text-right">
+                    <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs font-semibold">
+                      <tr id="tableHeaderRow">
+                        <!-- Populated dynamically -->
+                      </tr>
+                    </thead>
+                    <tbody id="entriesTableBody" class="divide-y divide-slate-100 bg-white">
+                      <!-- Populated dynamically -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chart Card -->
+            <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col">
+              <h3 class="font-bold text-slate-800 text-sm mb-1">התפלגות קרן מול ריבית</h3>
+              <p class="text-xs text-slate-500 mb-3">כולל תנועות מאושרות בלבד</p>
+              <div class="relative h-64 w-full flex-1">
+                <canvas id="accountChart"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Formula Transparency Note -->
+      <section class="bg-white rounded-xl border border-slate-200 p-4 text-xs text-slate-600 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="calculator" class="w-4 h-4 text-slate-400 shrink-0"></i>
+          <span>נוסחת החישוב (זהה לאקסל): <strong class="text-slate-800">ריבית = (ימים ÷ 365) × (ריבית חודשית × 12) × סכום</strong></span>
+        </div>
+        <span class="text-slate-400">הנתונים נשמרים בזיכרון המקומי בדפדפן</span>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-5 z-50 hidden items-center gap-2 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium transition-opacity">
+    <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+    <span id="toastMessage"></span>
+  </div>
+
+  <!-- Modal: PIN Login (for Child or Admin) -->
+  <div id="pinLoginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="pinModalTitle" class="text-lg font-bold text-slate-900">כניסה לחשבון</h3>
+        <button type="button" data-close-modal="pinLoginModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p id="pinModalDesc" class="text-sm text-slate-600"></p>
+      <form id="pinLoginForm" class="space-y-3">
+        <div>
+          <label for="pinCodeInput" class="block text-xs font-semibold text-slate-700 mb-1">קוד כניסה</label>
+          <input type="password" id="pinCodeInput" placeholder="הזן קוד..." required
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none text-sm tabular-nums" />
+          <p id="pinHintText" class="text-xs text-slate-400 mt-1.5"></p>
+          <p id="pinLoginError" class="hidden text-xs text-rose-600 font-semibold mt-1">קוד שגוי, נסה שנית.</p>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="pinLoginModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">ביטול</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer">התחבר</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Entry (Admin or Child Submission) -->
+  <div id="entryModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="entryModalTitle" class="text-lg font-bold text-slate-900">הוספת תנועה</h3>
+        <button type="button" data-close-modal="entryModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p id="entryModalSubtitle" class="hidden text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5">
+        הדיווח יישלח לאישור הורה/ADMIN וייכנס לחישוב הריבית מיד לאחר האישור.
+      </p>
+      <form id="entryForm" class="space-y-4">
+        <input type="hidden" id="entryIdInput" />
+        <input type="hidden" id="entryModeInput" value="admin" />
+        <div>
+          <label for="entryDateInput" class="block text-xs font-semibold text-slate-700 mb-1">תאריך</label>
+          <input type="date" id="entryDateInput" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+        </div>
+        <div id="entryHoursGroup" class="hidden">
+          <label for="entryHoursInput" class="block text-xs font-semibold text-slate-700 mb-1">שעות עבודה</label>
+          <input type="number" step="0.25" min="0.25" id="entryHoursInput" placeholder="לדוגמה: 2.5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          <p id="entryHoursPreview" class="text-xs text-indigo-600 font-medium mt-1"></p>
+        </div>
+        <div id="entryAmountGroup">
+          <label for="entryAmountInput" class="block text-xs font-semibold text-slate-700 mb-1">סכום הפקדה (₪)</label>
+          <input type="number" step="0.01" min="0" id="entryAmountInput" placeholder="לדוגמה: 500" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+        </div>
+        <div>
+          <label for="entryNoteInput" class="block text-xs font-semibold text-slate-700 mb-1">פירוט / הערה</label>
+          <input type="text" id="entryNoteInput" placeholder="לדוגמה: סידור חדר / מתנה / שטיפת רכב" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="entryModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">ביטול</button>
+          <button type="submit" id="entrySubmitBtn" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">שמור</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Child (Admin) -->
+  <div id="childModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="childModalTitle" class="text-lg font-bold text-slate-900">הוספת ילד חדש</h3>
+        <button type="button" data-close-modal="childModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="childForm" class="space-y-4">
+        <input type="hidden" id="editChildIdInput" />
+        <div>
+          <label for="childNameInput" class="block text-xs font-semibold text-slate-700 mb-1">שם הילד/ה</label>
+          <input type="text" id="childNameInput" required placeholder="לדוגמה: נועה" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm" />
+        </div>
+        <div>
+          <label for="childPinInput" class="block text-xs font-semibold text-slate-700 mb-1">קוד כניסה אישי לילד/ה</label>
+          <input type="text" id="childPinInput" required minlength="2" placeholder="לדוגמה: 3333" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+        </div>
+        <div id="newChildAccountsSetup" class="space-y-3 pt-2 border-t border-slate-200">
+          <p class="text-xs font-bold text-slate-700">חשבונות ראשוניים לפתיחה:</p>
+          <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" id="createSavingsAccCheck" checked class="rounded border-slate-300 text-indigo-600" />
+            <span>פתח חשבון חיסכון (בריבית 5% בחודש)</span>
+          </label>
+          <label class="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+            <input type="checkbox" id="createWorkAccCheck" checked class="rounded border-slate-300 text-indigo-600" />
+            <span>פתח חשבון עבודה (30 ₪ לשעה, ריבית 10% בחודש)</span>
+          </label>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="childModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">ביטול</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">שמור</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Account Parameters -->
+  <div id="accountParamsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">הגדרות חשבון</h3>
+        <button type="button" data-close-modal="accountParamsModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="accountParamsForm" class="space-y-4">
+        <div>
+          <label for="paramNameInput" class="block text-xs font-semibold text-slate-700 mb-1">שם החשבון</label>
+          <input type="text" id="paramNameInput" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm" />
+        </div>
+        <div>
+          <label for="paramRateInput" class="block text-xs font-semibold text-slate-700 mb-1">ריבית חודשית (%)</label>
+          <input type="number" step="0.1" min="0" id="paramRateInput" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          <p class="text-xs text-slate-400 mt-1">לדוגמה: 5 עבור 5% בחודש (0.05), 10 עבור 10% בחודש (0.10)</p>
+        </div>
+        <div id="paramHourlyGroup" class="hidden">
+          <label for="paramHourlyInput" class="block text-xs font-semibold text-slate-700 mb-1">עלות לשעה (₪)</label>
+          <input type="number" step="1" min="1" id="paramHourlyInput" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+        </div>
+        <div>
+          <label for="paramGoalInput" class="block text-xs font-semibold text-slate-700 mb-1">יעד חיסכון (₪, השאר ריק אם אין)</label>
+          <input type="number" step="10" min="0" id="paramGoalInput" placeholder="לדוגמה: 5000" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="accountParamsModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">ביטול</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">עדכן</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Add New Account for Selected Child -->
+  <div id="newAccountModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">יצירת חשבון חדש</h3>
+        <button type="button" data-close-modal="newAccountModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="newAccountForm" class="space-y-4">
+        <div>
+          <label for="newAccNameInput" class="block text-xs font-semibold text-slate-700 mb-1">שם החשבון</label>
+          <input type="text" id="newAccNameInput" required placeholder="לדוגמה: פלג עבודה" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm" />
+        </div>
+        <div>
+          <label for="newAccTypeSelect" class="block text-xs font-semibold text-slate-700 mb-1">סוג חשבון</label>
+          <select id="newAccTypeSelect" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm bg-white">
+            <option value="savings">חיסכון (הפקדות כספיות)</option>
+            <option value="work">עבודה (שעות × תעריף + אישור הורה)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="newAccRateInput" class="block text-xs font-semibold text-slate-700 mb-1">ריבית חודשית (%)</label>
+            <input type="number" step="0.1" min="0" id="newAccRateInput" value="5" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          </div>
+          <div id="newAccHourlyWrap" class="hidden">
+            <label for="newAccHourlyInput" class="block text-xs font-semibold text-slate-700 mb-1">עלות לשעה (₪)</label>
+            <input type="number" step="1" min="1" id="newAccHourlyInput" value="30" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="newAccountModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">ביטול</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 cursor-pointer">צור חשבון</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Admin Settings & Backup -->
+  <div id="adminSettingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-5">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">הגדרות ADMIN וגיבוי</h3>
+        <button type="button" data-close-modal="adminSettingsModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Change Admin Code -->
+      <form id="changePinForm" class="space-y-3 pb-4 border-b border-slate-200">
+        <h4 class="text-sm font-bold text-slate-800">שינוי קוד ADMIN</h4>
+        <div class="flex gap-2">
+          <input type="text" id="newAdminCodeInput" required minlength="4" placeholder="קוד חדש (לפחות 4 תווים)"
+            class="flex-1 px-3 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer">עדכן קוד</button>
+        </div>
+      </form>
+
+      <!-- Firebase Cloud Sync -->
+      <form id="firebaseConfigForm" class="space-y-3 pb-4 border-b border-slate-200">
+        <div class="flex items-center justify-between">
+          <h4 class="text-sm font-bold text-slate-800">חיבור ענן (Firebase Realtime DB)</h4>
+          <span id="firebaseModalStatus" class="text-xs font-semibold text-slate-500">לא מחובר</span>
+        </div>
+        <p class="text-xs text-slate-500">הדבק את כתובת ה-Realtime Database של Firebase כדי שכל המכשירים במשפחה יסתנכרנו בזמן אמת.</p>
+        <input type="url" id="firebaseUrlInput" placeholder="https://your-project-default-rtdb.firebaseio.com"
+          class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-xs ltr text-left" dir="ltr" />
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="submit" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer">שמור וחבר</button>
+          <button id="syncNowBtn" type="button" class="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 cursor-pointer">סנכרן עכשיו</button>
+          <button id="disconnectFirebaseBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold hover:bg-slate-200 cursor-pointer">נתק</button>
+        </div>
+        <button id="downloadGithubHtmlBtn" type="button" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-semibold cursor-pointer">
+          <i data-lucide="file-code" class="w-4 h-4"></i>
+          הורד index.html מוכן ל-GitHub (עם החיבור מוטמע)
+        </button>
+      </form>
+
+      <!-- Export / Import -->
+      <div class="space-y-3 pb-4 border-b border-slate-200">
+        <h4 class="text-sm font-bold text-slate-800">גיבוי וסנכרון נתונים</h4>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="exportJsonBtn" type="button" class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            ייצוא גיבוי (JSON)
+          </button>
+          <label class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold cursor-pointer">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            שחזור מגיבוי
+            <input type="file" id="importJsonInput" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Reset -->
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <h4 class="text-sm font-bold text-rose-700">איפוס לנתוני האקסל המקוריים</h4>
+          <p class="text-xs text-slate-500">מחזיר את כל ההפקדות והריביות לקובץ המקורי</p>
+        </div>
+        <button id="resetDataBtn" type="button" class="px-3 py-2 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-semibold cursor-pointer shrink-0">
+          אפס נתונים
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Delete Confirmation -->
+  <div id="confirmDeleteModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4">
+      <h3 class="text-lg font-bold text-slate-900">מחיקת תנועה</h3>
+      <p class="text-sm text-slate-600">האם למחוק את השורה הזו? פעולה זו תעדכן את חישוב הריבית והסכום הכולל.</p>
+      <div class="flex items-center justify-end gap-2">
+        <button type="button" data-close-modal="confirmDeleteModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">ביטול</button>
+        <button id="confirmDeleteBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-semibold bg-rose-600 text-white hover:bg-rose-700 cursor-pointer">מחק</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'kids_savings_tracker_v2';
+    const FIREBASE_URL_KEY = 'kids_savings_firebase_url';
+    // אם מעלים ל-GitHub Pages, אפשר להדביק כאן את כתובת ה-Firebase או להוריד דרך הגדרות ADMIN
+    const DEFAULT_FIREBASE_URL = 'https://child-saving-f2f5d-default-rtdb.europe-west1.firebasedatabase.app';
+
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    const DEFAULT_STATE = {
+      adminCode: '1234',
+      calcDate: getTodayISO(),
+      children: [
+        { id: 'ella', name: 'אלה', pin: '1111', color: 'indigo' },
+        { id: 'peleg', name: 'פלג', pin: '2222', color: 'emerald' }
+      ],
+      accounts: [
+        {
+          id: 'ella_work',
+          childId: 'ella',
+          name: 'אלה עבודה',
+          type: 'work',
+          monthlyRate: 0.10,
+          hourlyRate: 30,
+          goal: 5000,
+          combineGoalWithAccountId: 'ella_savings',
+          entries: [
+            { id: 'ew_1', date: '2026-11-02', hours: 2.5, amount: 75, note: '', status: 'approved' },
+            { id: 'ew_2', date: '2026-11-07', hours: 2, amount: 60, note: '', status: 'approved' },
+            { id: 'ew_3', date: '2026-11-10', hours: 1, amount: 30, note: '', status: 'approved' },
+            { id: 'ew_4', date: '2026-11-16', hours: 1, amount: 30, note: '', status: 'approved' },
+            { id: 'ew_5', date: '2026-11-30', hours: 1.5, amount: 45, note: '', status: 'approved' },
+            { id: 'ew_6', date: '2026-12-03', hours: 0.5, amount: 15, note: '', status: 'approved' },
+            { id: 'ew_7', date: '2026-12-05', hours: 1.5, amount: 45, note: '', status: 'approved' }
+          ]
+        },
+        {
+          id: 'ella_savings',
+          childId: 'ella',
+          name: 'אלה חיסכון',
+          type: 'savings',
+          monthlyRate: 0.05,
+          hourlyRate: 30,
+          goal: null,
+          combineGoalWithAccountId: null,
+          entries: [
+            { id: 'es_1', date: '2026-11-01', hours: null, amount: 1000, note: 'הפקדה ראשונה', status: 'approved' },
+            { id: 'es_2', date: '2026-12-04', hours: null, amount: 500, note: '', status: 'approved' }
+          ]
+        },
+        {
+          id: 'peleg_savings',
+          childId: 'peleg',
+          name: 'פלג חיסכון',
+          type: 'savings',
+          monthlyRate: 0.05,
+          hourlyRate: 0,
+          goal: null,
+          combineGoalWithAccountId: null,
+          entries: [
+            { id: 'ps_1', date: '2026-12-04', hours: null, amount: 1300, note: '500 + 800 ₪', status: 'approved' }
+          ]
+        }
+      ]
+    };
+
+    let state = loadState();
+    // Session state (separate per logged-in user)
+    let session = {
+      role: null, // null | 'admin' | 'child'
+      childId: null, // logged-in childId (or currently viewed childId in admin)
+      activeAccountId: null
+    };
+    let pendingAuthTarget = null; // { role: 'admin' } or { role: 'child', childId }
+    let pendingDeleteId = null;
+    let chartInstance = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.children) && Array.isArray(parsed.accounts)) {
+            if (!parsed.calcDate) parsed.calcDate = getTodayISO();
+            return parsed;
+          }
+        }
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function getFirebaseUrl() {
+      try {
+        const saved = localStorage.getItem(FIREBASE_URL_KEY);
+        if (saved && saved.startsWith('https://')) return saved.replace(/\/+$/, '');
+      } catch (e) {}
+      if (DEFAULT_FIREBASE_URL && DEFAULT_FIREBASE_URL.startsWith('https://')) {
+        return DEFAULT_FIREBASE_URL.replace(/\/+$/, '');
+      }
+      return '';
+    }
+
+    function updateCloudBadge(status, label) {
+      const dot = document.getElementById('cloudStatusDot');
+      const text = document.getElementById('cloudStatusText');
+      const modalStatus = document.getElementById('firebaseModalStatus');
+      if (!dot || !text) return;
+
+      if (status === 'connected') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        text.textContent = label || 'מחובר לענן';
+        if (modalStatus) { modalStatus.textContent = 'מחובר'; modalStatus.className = 'text-xs font-semibold text-emerald-600'; }
+      } else if (status === 'syncing') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = 'מסנכרן...';
+      } else if (status === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        text.textContent = 'שגיאת סנכרון';
+        if (modalStatus) { modalStatus.textContent = 'שגיאת חיבור'; modalStatus.className = 'text-xs font-semibold text-rose-600'; }
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        text.textContent = 'מצב מקומי';
+        if (modalStatus) { modalStatus.textContent = 'לא מחובר'; modalStatus.className = 'text-xs font-semibold text-slate-500'; }
+      }
+    }
+
+    async function pushToFirebase() {
+      const url = getFirebaseUrl();
+      if (!url) return;
+      try {
+        updateCloudBadge('syncing');
+        const res = await fetch(`${url}/family_bank.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(state)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        updateCloudBadge('connected');
+      } catch (e) {
+        updateCloudBadge('error');
+      }
+    }
+
+    async function pullFromFirebase(silent = true) {
+      const url = getFirebaseUrl();
+      if (!url) {
+        updateCloudBadge('local');
+        return;
+      }
+      try {
+        if (!silent) updateCloudBadge('syncing');
+        const res = await fetch(`${url}/family_bank.json`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (data && Array.isArray(data.children) && Array.isArray(data.accounts)) {
+          state = data;
+          if (!state.calcDate) state.calcDate = getTodayISO();
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          render();
+          if (!silent) showToast('הנתונים סונכרנו מהענן');
+        } else if (data === null) {
+          // Empty DB: initialize with current state
+          await pushToFirebase();
+          if (!silent) showToast('מסד הנתונים בענן אותחל בהצלחה');
+        }
+        updateCloudBadge('connected');
+      } catch (e) {
+        updateCloudBadge('error');
+        if (!silent) showToast('שגיאה בחיבור ל-Firebase');
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+      pushToFirebase();
+    }
+
+    function formatCurrency(num) {
+      return new Intl.NumberFormat('he-IL', {
+        style: 'currency',
+        currency: 'ILS',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }).format(num || 0);
+    }
+
+    function formatDateHE(isoDate) {
+      if (!isoDate) return '';
+      const [y, m, d] = isoDate.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function calcDaysBetween(startIso, endIso) {
+      if (!startIso || !endIso) return 0;
+      const start = new Date(startIso + 'T00:00:00');
+      const end = new Date(endIso + 'T00:00:00');
+      const diffMs = end.getTime() - start.getTime();
+      return Math.max(0, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+    }
+
+    function calculateAccountMetrics(account, calcDate) {
+      let totalPrincipal = 0;
+      let totalInterest = 0;
+      let totalHours = 0;
+      let pendingCount = 0;
+
+      const computedEntries = account.entries.map(entry => {
+        const status = entry.status || 'approved';
+        const baseAmount = account.type === 'work'
+          ? (Number(entry.hours) || 0) * (Number(account.hourlyRate) || 0)
+          : (Number(entry.amount) || 0);
+        const days = calcDaysBetween(entry.date, calcDate);
+        const interest = status === 'approved'
+          ? (days / 365) * (Number(account.monthlyRate) || 0) * 12 * baseAmount
+          : 0;
+        const total = status === 'approved' ? baseAmount + interest : baseAmount;
+
+        if (status === 'approved') {
+          totalPrincipal += baseAmount;
+          totalInterest += interest;
+          if (account.type === 'work') {
+            totalHours += (Number(entry.hours) || 0);
+          }
+        } else if (status === 'pending') {
+          pendingCount++;
+        }
+
+        return { ...entry, status, baseAmount, days, interest, total };
+      });
+
+      computedEntries.sort((a, b) => a.date.localeCompare(b.date));
+
+      return {
+        entries: computedEntries,
+        totalPrincipal,
+        totalInterest,
+        totalBalance: totalPrincipal + totalInterest,
+        totalHours,
+        pendingCount
+      };
+    }
+
+    function getAllPendingApprovals() {
+      const list = [];
+      state.accounts.forEach(acc => {
+        const child = state.children.find(c => c.id === acc.childId);
+        acc.entries.forEach(ent => {
+          if (ent.status === 'pending') {
+            const baseAmount = acc.type === 'work'
+              ? (Number(ent.hours) || 0) * (Number(acc.hourlyRate) || 0)
+              : (Number(ent.amount) || 0);
+            list.push({
+              accountId: acc.id,
+              accountName: acc.name,
+              accountType: acc.type,
+              childName: child ? child.name : '',
+              entry: ent,
+              baseAmount
+            });
+          }
+        });
+      });
+      return list;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('hidden');
+      toast.classList.add('flex');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => {
+        toast.classList.add('hidden');
+        toast.classList.remove('flex');
+      }, 2800);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
+      }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      }
+    }
+
+    function renderLoginScreen() {
+      document.getElementById('loginScreen').classList.remove('hidden');
+      document.getElementById('dashboardView').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('flex');
+      document.getElementById('headerControls').classList.add('hidden');
+      document.getElementById('headerControls').classList.remove('flex');
+      document.getElementById('mobileDateBar').classList.add('hidden');
+      document.getElementById('mobileDateBar').classList.remove('flex');
+
+      const cardsContainer = document.getElementById('userLoginCards');
+      cardsContainer.innerHTML = state.children.map(child => {
+        const childAccs = state.accounts.filter(a => a.childId === child.id);
+        return `
+          <button type="button" data-login-child="${child.id}"
+            class="bg-white hover:border-indigo-500 hover:shadow-md border border-slate-200 rounded-2xl p-5 text-right transition flex flex-col justify-between gap-4 cursor-pointer group">
+            <div class="flex items-center justify-between w-full">
+              <div class="w-11 h-11 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition">
+                <i data-lucide="user" class="w-5 h-5"></i>
+              </div>
+              <i data-lucide="arrow-left" class="w-4 h-4 text-slate-300 group-hover:text-indigo-600 transition"></i>
+            </div>
+            <div>
+              <div class="text-lg font-bold text-slate-900">${child.name}</div>
+              <div class="text-xs text-slate-500 mt-0.5">${childAccs.length} חשבונות פעילים • צפייה אישית</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      const pendingTotal = getAllPendingApprovals().length;
+      const badge = document.getElementById('pendingBadgeLogin');
+      if (pendingTotal > 0) {
+        badge.textContent = `${pendingTotal} לאישור`;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderDashboard() {
+      document.getElementById('loginScreen').classList.add('hidden');
+      document.getElementById('dashboardView').classList.remove('hidden');
+      document.getElementById('dashboardView').classList.add('flex');
+      document.getElementById('headerControls').classList.remove('hidden');
+      document.getElementById('headerControls').classList.add('flex');
+      document.getElementById('mobileDateBar').classList.remove('hidden');
+      document.getElementById('mobileDateBar').classList.add('flex');
+
+      const calcDate = state.calcDate || getTodayISO();
+      document.getElementById('calcDateInput').value = calcDate;
+      document.getElementById('calcDateInputMobile').value = calcDate;
+
+      const isAdmin = session.role === 'admin';
+      const viewedChildId = session.childId || state.children[0]?.id;
+      const viewedChild = state.children.find(c => c.id === viewedChildId);
+
+      // Header User Badge
+      document.getElementById('currentUserName').textContent = isAdmin
+        ? 'הורה / ADMIN'
+        : (viewedChild ? viewedChild.name : '');
+
+      // Admin Banner & Controls
+      const adminBanner = document.getElementById('adminBanner');
+      const adminChildSelector = document.getElementById('adminChildSelectorSection');
+      const adminAddAccWrap = document.getElementById('adminAddAccountWrap');
+      const adminAccActions = document.getElementById('adminAccountActions');
+      const adminApprovalsSec = document.getElementById('adminApprovalsSection');
+
+      if (isAdmin) {
+        adminBanner.classList.remove('hidden');
+        adminChildSelector.classList.remove('hidden');
+        adminAddAccWrap.classList.remove('hidden');
+        adminAccActions.classList.remove('hidden');
+
+        // Render Pending Approvals Queue
+        const pendingList = getAllPendingApprovals();
+        if (pendingList.length > 0) {
+          adminApprovalsSec.classList.remove('hidden');
+          document.getElementById('pendingCountChip').textContent = `${pendingList.length} ממתינות`;
+          document.getElementById('pendingApprovalsList').innerHTML = pendingList.map(item => `
+            <div class="px-4 sm:px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-xs font-bold bg-indigo-100 text-indigo-800">${item.childName}</span>
+                  <span class="font-bold text-slate-900 text-sm">${item.accountName}</span>
+                  <span class="text-xs text-slate-500 tabular-nums">${formatDateHE(item.entry.date)}</span>
+                </div>
+                <div class="text-sm text-slate-700 mt-1">
+                  ${item.accountType === 'work' ? `<strong>${item.entry.hours} שעות</strong> (${formatCurrency(item.baseAmount)})` : formatCurrency(item.baseAmount)}
+                  ${item.entry.note ? ` • <span class="text-slate-500">${item.entry.note}</span>` : ''}
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" data-approve-entry="${item.entry.id}" data-approve-acc="${item.accountId}"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer">
+                  <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                  אשר והכנס לחישוב
+                </button>
+                <button type="button" data-reject-entry="${item.entry.id}" data-reject-acc="${item.accountId}"
+                  class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                  דחה
+                </button>
+              </div>
+            </div>
+          `).join('');
+        } else {
+          adminApprovalsSec.classList.add('hidden');
+        }
+
+        // Render Child Selector Pills for Admin
+        document.getElementById('adminChildPills').innerHTML = state.children.map(c => `
+          <button type="button" data-admin-select-child="${c.id}"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+              c.id === viewedChildId
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }">
+            ${c.name}
+          </button>
+        `).join('');
+      } else {
+        adminBanner.classList.add('hidden');
+        adminChildSelector.classList.add('hidden');
+        adminAddAccWrap.classList.add('hidden');
+        adminAccActions.classList.add('hidden');
+        adminApprovalsSec.classList.add('hidden');
+      }
+
+      // Filter accounts strictly to the viewed child!
+      const childAccounts = state.accounts.filter(a => a.childId === viewedChildId);
+      const metricsMap = {};
+      let childPrincipal = 0;
+      let childInterest = 0;
+      let childTotal = 0;
+      let childPending = 0;
+
+      childAccounts.forEach(acc => {
+        const m = calculateAccountMetrics(acc, calcDate);
+        metricsMap[acc.id] = m;
+        childPrincipal += m.totalPrincipal;
+        childInterest += m.totalInterest;
+        childTotal += m.totalBalance;
+        childPending += m.pendingCount;
+      });
+
+      // Summary Cards (Strictly scoped to viewedChild!)
+      const summaryGrid = document.getElementById('summaryGrid');
+      const perAccountCards = childAccounts.map(acc => {
+        const m = metricsMap[acc.id];
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-600">${acc.name}</span>
+              <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${acc.type === 'work' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">
+                ${(acc.monthlyRate * 100).toFixed(0)}%
+              </span>
+            </div>
+            <div class="text-2xl font-extrabold text-slate-900 tabular-nums">${formatCurrency(m.totalBalance)}</div>
+            <div class="text-xs text-slate-500 mt-1 flex items-center gap-2">
+              <span>קרן: ${formatCurrency(m.totalPrincipal)}</span>
+              <span>•</span>
+              <span class="text-emerald-600 font-semibold">+${formatCurrency(m.totalInterest)}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      summaryGrid.innerHTML = `
+        <div class="bg-indigo-600 text-white rounded-2xl p-4 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-indigo-100">סה״כ מאושר עבור ${viewedChild ? viewedChild.name : ''}</span>
+            <i data-lucide="wallet" class="w-4 h-4 text-indigo-200"></i>
+          </div>
+          <div class="text-2xl font-extrabold tabular-nums">${formatCurrency(childTotal)}</div>
+          <div class="text-xs text-indigo-100 mt-1">נכון לתאריך ${formatDateHE(calcDate)}</div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-slate-500">ריבית שנצברה</span>
+            <i data-lucide="trending-up" class="w-4 h-4 text-emerald-500"></i>
+          </div>
+          <div class="text-2xl font-extrabold text-emerald-600 tabular-nums">+${formatCurrency(childInterest)}</div>
+          <div class="text-xs text-slate-500 mt-1">
+            ${childPending > 0 ? `${childPending} דיווחי עבודה ממתינים לאישור` : `מתוך קרן של ${formatCurrency(childPrincipal)}`}
+          </div>
+        </div>
+        ${perAccountCards}
+      `;
+
+      // Account Tabs
+      if (!childAccounts.some(a => a.id === session.activeAccountId)) {
+        session.activeAccountId = childAccounts[0]?.id || null;
+      }
+
+      const tabsContainer = document.getElementById('accountTabs');
+      tabsContainer.innerHTML = childAccounts.map(acc => {
+        const isActive = acc.id === session.activeAccountId;
+        const m = metricsMap[acc.id];
+        return `
+          <button type="button" role="tab" aria-selected="${isActive}" data-account-tab="${acc.id}"
+            class="px-4 py-2.5 text-sm font-semibold border-b-2 transition whitespace-nowrap cursor-pointer flex items-center gap-2 ${
+              isActive
+                ? 'border-indigo-600 text-indigo-600 bg-indigo-50/50 rounded-t-lg'
+                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 rounded-t-lg'
+            }">
+            <span>${acc.name}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded-md tabular-nums ${isActive ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-600'}">
+              ${formatCurrency(m.totalBalance)}
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      const activeAcc = childAccounts.find(a => a.id === session.activeAccountId);
+      const childSubmitBtn = document.getElementById('childSubmitWorkBtn');
+
+      if (!activeAcc) {
+        document.getElementById('activeAccountTitle').textContent = 'אין חשבונות עדיין';
+        document.getElementById('activeAccountMeta').textContent = 'הורה יכול להוסיף חשבון חדש לילד זה.';
+        document.getElementById('accountKpiGrid').innerHTML = '';
+        document.getElementById('entriesTableBody').innerHTML = '';
+        childSubmitBtn.classList.add('hidden');
+        if (window.lucide) window.lucide.createIcons();
+        return;
+      }
+
+      const activeMetrics = metricsMap[activeAcc.id];
+
+      document.getElementById('activeAccountTitle').textContent = activeAcc.name;
+      const badge = document.getElementById('activeAccountBadge');
+      if (activeAcc.type === 'work') {
+        badge.textContent = 'חשבון עבודה';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
+        document.getElementById('addEntryBtnText').textContent = 'הוסף שעות מאושרות';
+        document.getElementById('activeAccountMeta').textContent = `תעריף שעתי: ${formatCurrency(activeAcc.hourlyRate)} • ריבית חודשית: ${(activeAcc.monthlyRate * 100).toFixed(1)}%`;
+        if (!isAdmin) {
+          childSubmitBtn.classList.remove('hidden');
+        } else {
+          childSubmitBtn.classList.add('hidden');
+        }
+      } else {
+        badge.textContent = 'חשבון חיסכון';
+        badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+        document.getElementById('addEntryBtnText').textContent = 'הוסף הפקדה';
+        document.getElementById('activeAccountMeta').textContent = `ריבית חודשית: ${(activeAcc.monthlyRate * 100).toFixed(1)}%`;
+        childSubmitBtn.classList.add('hidden');
+      }
+
+      // Account KPI Grid
+      const kpiGrid = document.getElementById('accountKpiGrid');
+      const fourthKpi = activeAcc.type === 'work'
+        ? `
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <div class="text-xs text-slate-500 font-medium">שעות מאושרות</div>
+            <div class="text-lg sm:text-xl font-bold text-slate-900 mt-1 tabular-nums">${activeMetrics.totalHours} שעות</div>
+          </div>
+        `
+        : `
+          <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <div class="text-xs text-slate-500 font-medium">שיעור ריבית חודשי</div>
+            <div class="text-lg sm:text-xl font-bold text-slate-900 mt-1 tabular-nums">${(activeAcc.monthlyRate * 100).toFixed(1)}%</div>
+          </div>
+        `;
+
+      kpiGrid.innerHTML = `
+        <div class="bg-indigo-50/70 rounded-xl p-3.5 border border-indigo-100">
+          <div class="text-xs text-indigo-700 font-semibold">סה״כ לתשלום</div>
+          <div class="text-lg sm:text-xl font-extrabold text-indigo-900 mt-1 tabular-nums">${formatCurrency(activeMetrics.totalBalance)}</div>
+        </div>
+        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+          <div class="text-xs text-slate-500 font-medium">קרן מאושרת</div>
+          <div class="text-lg sm:text-xl font-bold text-slate-900 mt-1 tabular-nums">${formatCurrency(activeMetrics.totalPrincipal)}</div>
+        </div>
+        <div class="bg-emerald-50/70 rounded-xl p-3.5 border border-emerald-100">
+          <div class="text-xs text-emerald-700 font-semibold">ריבית שנצברה</div>
+          <div class="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 tabular-nums">+${formatCurrency(activeMetrics.totalInterest)}</div>
+        </div>
+        ${fourthKpi}
+      `;
+
+      // Goal Section
+      const goalSection = document.getElementById('goalSection');
+      if (activeAcc.goal && activeAcc.goal > 0) {
+        goalSection.classList.remove('hidden');
+        let combinedBalance = activeMetrics.totalBalance;
+        let goalLabel = `חישוב הגעה ליעד (${activeAcc.name})`;
+
+        if (activeAcc.combineGoalWithAccountId && metricsMap[activeAcc.combineGoalWithAccountId]) {
+          const linkedAcc = childAccounts.find(a => a.id === activeAcc.combineGoalWithAccountId);
+          combinedBalance += metricsMap[activeAcc.combineGoalWithAccountId].totalBalance;
+          goalLabel = `חישוב הגעה ליעד — סה״כ ${viewedChild.name} (${activeAcc.name} + ${linkedAcc.name})`;
+        }
+
+        const remaining = Math.max(0, activeAcc.goal - combinedBalance);
+        const pct = Math.min(100, (combinedBalance / activeAcc.goal) * 100);
+        const hoursNeeded = activeAcc.hourlyRate > 0 ? remaining / activeAcc.hourlyRate : 0;
+        const workDaysNeeded = hoursNeeded / 8;
+
+        document.getElementById('goalTitle').textContent = goalLabel;
+        document.getElementById('goalPercentLabel').textContent = `${pct.toFixed(1)}% מהיעד`;
+        document.getElementById('goalProgressBar').style.width = `${pct}%`;
+
+        document.getElementById('goalMetricsGrid').innerHTML = `
+          <div class="bg-white rounded-lg p-2.5 border border-indigo-100">
+            <div class="text-xs text-slate-500">יעד</div>
+            <div class="font-bold text-slate-900 tabular-nums">${formatCurrency(activeAcc.goal)}</div>
+          </div>
+          <div class="bg-white rounded-lg p-2.5 border border-indigo-100">
+            <div class="text-xs text-slate-500">יתרה ליעד</div>
+            <div class="font-bold text-indigo-700 tabular-nums">${formatCurrency(remaining)}</div>
+          </div>
+          ${activeAcc.hourlyRate > 0 ? `
+            <div class="bg-white rounded-lg p-2.5 border border-indigo-100">
+              <div class="text-xs text-slate-500">שעות עבודה נדרשות</div>
+              <div class="font-bold text-slate-900 tabular-nums">${hoursNeeded.toFixed(1)} שעות</div>
+            </div>
+            <div class="bg-white rounded-lg p-2.5 border border-indigo-100">
+              <div class="text-xs text-slate-500">ימי עבודה (8 ש׳)</div>
+              <div class="font-bold text-slate-900 tabular-nums">${workDaysNeeded.toFixed(1)} ימים</div>
+            </div>
+          ` : ''}
+        `;
+      } else {
+        goalSection.classList.add('hidden');
+      }
+
+      // Render Table
+      document.getElementById('entriesCountLabel').textContent = `${activeMetrics.entries.length} תנועות`;
+      const headerRow = document.getElementById('tableHeaderRow');
+      const isWork = activeAcc.type === 'work';
+
+      headerRow.innerHTML = `
+        <th class="px-3 py-3">תאריך</th>
+        ${isWork ? '<th class="px-3 py-3">שעות</th>' : ''}
+        <th class="px-3 py-3">סכום</th>
+        <th class="px-3 py-3">ימים</th>
+        <th class="px-3 py-3">ריבית</th>
+        <th class="px-3 py-3">סה״כ</th>
+        <th class="px-3 py-3">סטטוס</th>
+        ${isAdmin ? '<th class="px-3 py-3 text-center">פעולות</th>' : ''}
+      `;
+
+      const tbody = document.getElementById('entriesTableBody');
+      if (activeMetrics.entries.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${isWork ? (isAdmin ? 8 : 7) : (isAdmin ? 7 : 6)}" class="px-4 py-8 text-center text-slate-400">
+              אין עדיין תנועות בחשבון זה.
+            </td>
+          </tr>
+        `;
+      } else {
+        tbody.innerHTML = activeMetrics.entries.map(entry => {
+          const isPending = entry.status === 'pending';
+          const statusBadge = isPending
+            ? '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 whitespace-nowrap">ממתין לאישור</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 whitespace-nowrap">מאושר</span>';
+
+          return `
+            <tr class="${isPending ? 'bg-amber-50/40' : 'hover:bg-slate-50'} transition">
+              <td class="px-3 py-3 whitespace-nowrap">
+                <div class="font-medium text-slate-800 tabular-nums">${formatDateHE(entry.date)}</div>
+                ${entry.note ? `<div class="text-xs text-slate-400">${entry.note}</div>` : ''}
+              </td>
+              ${isWork ? `<td class="px-3 py-3 tabular-nums font-medium text-slate-700">${entry.hours}</td>` : ''}
+              <td class="px-3 py-3 tabular-nums font-medium text-slate-800">${formatCurrency(entry.baseAmount)}</td>
+              <td class="px-3 py-3 tabular-nums text-slate-500">${isPending ? '—' : entry.days}</td>
+              <td class="px-3 py-3 tabular-nums font-semibold ${isPending ? 'text-slate-400' : 'text-emerald-600'}">
+                ${isPending ? '—' : '+' + formatCurrency(entry.interest)}
+              </td>
+              <td class="px-3 py-3 tabular-nums font-bold ${isPending ? 'text-slate-400' : 'text-slate-900'}">
+                ${isPending ? '—' : formatCurrency(entry.total)}
+              </td>
+              <td class="px-3 py-3">${statusBadge}</td>
+              ${isAdmin ? `
+                <td class="px-3 py-3 whitespace-nowrap text-center">
+                  <div class="inline-flex items-center gap-1">
+                    ${isPending ? `
+                      <button type="button" data-approve-entry="${entry.id}" data-approve-acc="${activeAcc.id}" title="אשר" class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 cursor-pointer">
+                        <i data-lucide="check" class="w-4 h-4"></i>
+                      </button>
+                    ` : ''}
+                    <button type="button" data-edit-entry="${entry.id}" title="ערוך" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer">
+                      <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
+                    <button type="button" data-delete-entry="${entry.id}" title="מחק" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer">
+                      <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                  </div>
+                </td>
+              ` : ''}
+            </tr>
+          `;
+        }).join('');
+      }
+
+      renderChart(activeAcc, activeMetrics);
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderChart(account, metrics) {
+      const ctx = document.getElementById('accountChart').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+
+      const approvedEntries = metrics.entries.filter(e => e.status === 'approved');
+      const labels = approvedEntries.map(e => formatDateHE(e.date));
+      const principals = approvedEntries.map(e => Number(e.baseAmount.toFixed(2)));
+      const interests = approvedEntries.map(e => Number(e.interest.toFixed(2)));
+
+      chartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['אין נתונים מאושרים'],
+          datasets: [
+            {
+              label: 'קרן (₪)',
+              data: principals.length ? principals : [0],
+              backgroundColor: '#4f46e5',
+              borderRadius: 4
+            },
+            {
+              label: 'ריבית (₪)',
+              data: interests.length ? interests : [0],
+              backgroundColor: '#10b981',
+              borderRadius: 4
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom', labels: { font: { family: 'Heebo', size: 12 } } },
+            tooltip: { rtl: true, textDirection: 'rtl' }
+          },
+          scales: {
+            x: { stacked: true, grid: { display: false }, ticks: { font: { family: 'Heebo', size: 11 } } },
+            y: {
+              stacked: true,
+              beginAtZero: true,
+              ticks: { font: { family: 'Heebo', size: 11 }, callback: (val) => '₪' + val }
+            }
+          }
+        }
+      });
+    }
+
+    function render() {
+      if (!session.role) {
+        renderLoginScreen();
+      } else {
+        renderDashboard();
+      }
+    }
+
+    // Event Listeners
+    document.addEventListener('DOMContentLoaded', () => {
+      // Close modals
+      document.querySelectorAll('[data-close-modal]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.getAttribute('data-close-modal')));
+      });
+
+      // Login screen: Child selection
+      document.getElementById('userLoginCards').addEventListener('click', (e) => {
+        const card = e.target.closest('[data-login-child]');
+        if (!card) return;
+        const childId = card.getAttribute('data-login-child');
+        const child = state.children.find(c => c.id === childId);
+        if (!child) return;
+
+        pendingAuthTarget = { role: 'child', childId };
+        document.getElementById('pinModalTitle').textContent = `כניסה לחשבון של ${child.name}`;
+        document.getElementById('pinModalDesc').textContent = `הזן את הקוד האישי של ${child.name} כדי לצפות בחיסכון ולדווח שעות.`;
+        document.getElementById('pinHintText').textContent = `קוד ברירת מחדל: ${child.pin} (ניתן לשינוי ע״י ADMIN)`;
+        document.getElementById('pinLoginError').classList.add('hidden');
+        document.getElementById('pinCodeInput').value = '';
+        openModal('pinLoginModal');
+        setTimeout(() => document.getElementById('pinCodeInput').focus(), 50);
+      });
+
+      // Login screen: Admin selection
+      document.getElementById('selectAdminLoginBtn').addEventListener('click', () => {
+        pendingAuthTarget = { role: 'admin' };
+        document.getElementById('pinModalTitle').textContent = 'כניסת הורה / ADMIN';
+        document.getElementById('pinModalDesc').textContent = 'הזן את קוד ה-ADMIN לניהול כל הילדים ואישור שעות עבודה.';
+        document.getElementById('pinHintText').textContent = 'קוד ברירת מחדל להתנסות: 1234';
+        document.getElementById('pinLoginError').classList.add('hidden');
+        document.getElementById('pinCodeInput').value = '';
+        openModal('pinLoginModal');
+        setTimeout(() => document.getElementById('pinCodeInput').focus(), 50);
+      });
+
+      // PIN Form Submit
+      document.getElementById('pinLoginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const code = document.getElementById('pinCodeInput').value.trim();
+        if (!pendingAuthTarget) return;
+
+        if (pendingAuthTarget.role === 'admin') {
+          if (code === state.adminCode) {
+            session.role = 'admin';
+            session.childId = state.children[0]?.id || null;
+            session.activeAccountId = null;
+            closeModal('pinLoginModal');
+            render();
+            showToast('התחברת כ-ADMIN');
+          } else {
+            document.getElementById('pinLoginError').classList.remove('hidden');
+          }
+        } else if (pendingAuthTarget.role === 'child') {
+          const child = state.children.find(c => c.id === pendingAuthTarget.childId);
+          if (child && code === child.pin) {
+            session.role = 'child';
+            session.childId = child.id;
+            session.activeAccountId = null;
+            closeModal('pinLoginModal');
+            render();
+            showToast(`שלום ${child.name}!`);
+          } else {
+            document.getElementById('pinLoginError').classList.remove('hidden');
+          }
+        }
+      });
+
+      // Switch User / Logout
+      document.getElementById('switchUserBtn').addEventListener('click', () => {
+        session = { role: null, childId: null, activeAccountId: null };
+        render();
+      });
+
+      // Date change handlers
+      const handleDateChange = (e) => {
+        state.calcDate = e.target.value || getTodayISO();
+        saveState();
+        render();
+      };
+      document.getElementById('calcDateInput').addEventListener('change', handleDateChange);
+      document.getElementById('calcDateInputMobile').addEventListener('change', handleDateChange);
+
+      // Admin Child Selector
+      document.getElementById('adminChildPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-admin-select-child]');
+        if (!btn) return;
+        session.childId = btn.getAttribute('data-admin-select-child');
+        session.activeAccountId = null;
+        render();
+      });
+
+      // Account tabs delegation
+      document.getElementById('accountTabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-account-tab]');
+        if (!btn) return;
+        session.activeAccountId = btn.getAttribute('data-account-tab');
+        render();
+      });
+
+      // Admin Approve / Reject Pending Work Hours (delegated for both queue and table)
+      const handleApprovalClick = (e) => {
+        const approveBtn = e.target.closest('[data-approve-entry]');
+        const rejectBtn = e.target.closest('[data-reject-entry]');
+        if (approveBtn) {
+          const entryId = approveBtn.getAttribute('data-approve-entry');
+          const accId = approveBtn.getAttribute('data-approve-acc');
+          const acc = state.accounts.find(a => a.id === accId);
+          const ent = acc?.entries.find(x => x.id === entryId);
+          if (ent) {
+            ent.status = 'approved';
+            saveState();
+            render();
+            showToast('שעות העבודה אושרו ונכנסו לחישוב');
+          }
+        } else if (rejectBtn) {
+          const entryId = rejectBtn.getAttribute('data-reject-entry');
+          const accId = rejectBtn.getAttribute('data-reject-acc');
+          const acc = state.accounts.find(a => a.id === accId);
+          if (acc) {
+            acc.entries = acc.entries.filter(x => x.id !== entryId);
+            saveState();
+            render();
+            showToast('הדיווח נדחה ונמחק');
+          }
+        }
+      };
+      document.getElementById('pendingApprovalsList').addEventListener('click', handleApprovalClick);
+
+      // Child Submit Work Hours Button
+      document.getElementById('childSubmitWorkBtn').addEventListener('click', () => {
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc || acc.type !== 'work') return;
+        document.getElementById('entryModalTitle').textContent = 'דיווח שעות עבודה לאישור';
+        document.getElementById('entryModalSubtitle').classList.remove('hidden');
+        document.getElementById('entrySubmitBtn').textContent = 'שלח לאישור הורה';
+        document.getElementById('entryIdInput').value = '';
+        document.getElementById('entryModeInput').value = 'child_pending';
+        document.getElementById('entryDateInput').value = getTodayISO();
+        document.getElementById('entryHoursInput').value = '';
+        document.getElementById('entryNoteInput').value = '';
+        document.getElementById('entryHoursGroup').classList.remove('hidden');
+        document.getElementById('entryAmountGroup').classList.add('hidden');
+        document.getElementById('entryHoursInput').required = true;
+        document.getElementById('entryAmountInput').required = false;
+        document.getElementById('entryHoursPreview').textContent = `תעריף: ${formatCurrency(acc.hourlyRate)} לשעה`;
+        openModal('entryModal');
+      });
+
+      // Admin Add Entry Button
+      document.getElementById('addEntryBtn').addEventListener('click', () => {
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc) return;
+        document.getElementById('entryModalTitle').textContent = acc.type === 'work' ? 'הוספת שעות עבודה (מאושר)' : 'הוספת הפקדה';
+        document.getElementById('entryModalSubtitle').classList.add('hidden');
+        document.getElementById('entrySubmitBtn').textContent = 'שמור';
+        document.getElementById('entryIdInput').value = '';
+        document.getElementById('entryModeInput').value = 'admin';
+        document.getElementById('entryDateInput').value = state.calcDate || getTodayISO();
+        document.getElementById('entryHoursInput').value = '';
+        document.getElementById('entryAmountInput').value = '';
+        document.getElementById('entryNoteInput').value = '';
+
+        if (acc.type === 'work') {
+          document.getElementById('entryHoursGroup').classList.remove('hidden');
+          document.getElementById('entryAmountGroup').classList.add('hidden');
+          document.getElementById('entryHoursInput').required = true;
+          document.getElementById('entryAmountInput').required = false;
+          document.getElementById('entryHoursPreview').textContent = `תעריף: ${formatCurrency(acc.hourlyRate)} לשעה`;
+        } else {
+          document.getElementById('entryHoursGroup').classList.add('hidden');
+          document.getElementById('entryAmountGroup').classList.remove('hidden');
+          document.getElementById('entryHoursInput').required = false;
+          document.getElementById('entryAmountInput').required = true;
+        }
+        openModal('entryModal');
+      });
+
+      // Live preview for work hours
+      document.getElementById('entryHoursInput').addEventListener('input', (e) => {
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc || acc.type !== 'work') return;
+        const hrs = Number(e.target.value) || 0;
+        document.getElementById('entryHoursPreview').textContent = `שווי מחושב: ${formatCurrency(hrs * acc.hourlyRate)}`;
+      });
+
+      // Save Entry Submit
+      document.getElementById('entryForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc) return;
+
+        const editId = document.getElementById('entryIdInput').value;
+        const mode = document.getElementById('entryModeInput').value;
+        const date = document.getElementById('entryDateInput').value;
+        const note = document.getElementById('entryNoteInput').value.trim();
+        const hours = acc.type === 'work' ? Number(document.getElementById('entryHoursInput').value) : null;
+        const amount = acc.type === 'work'
+          ? hours * acc.hourlyRate
+          : Number(document.getElementById('entryAmountInput').value);
+
+        if (editId) {
+          const existing = acc.entries.find(item => item.id === editId);
+          if (existing) {
+            existing.date = date;
+            existing.hours = hours;
+            existing.amount = amount;
+            existing.note = note;
+          }
+          showToast('התנועה עודכנה');
+        } else {
+          const status = mode === 'child_pending' ? 'pending' : 'approved';
+          acc.entries.push({
+            id: 'ent_' + Date.now(),
+            date,
+            hours,
+            amount,
+            note,
+            status
+          });
+          showToast(status === 'pending' ? 'הדיווח נשלח לאישור הורה!' : 'תנועה חדשה נוספה');
+        }
+
+        saveState();
+        closeModal('entryModal');
+        render();
+      });
+
+      // Table Edit / Delete / Approve delegation
+      document.getElementById('entriesTableBody').addEventListener('click', (e) => {
+        if (e.target.closest('[data-approve-entry]')) {
+          handleApprovalClick(e);
+          return;
+        }
+        const editBtn = e.target.closest('[data-edit-entry]');
+        const delBtn = e.target.closest('[data-delete-entry]');
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc) return;
+
+        if (editBtn) {
+          const id = editBtn.getAttribute('data-edit-entry');
+          const entry = acc.entries.find(x => x.id === id);
+          if (!entry) return;
+
+          document.getElementById('entryModalTitle').textContent = 'עריכת תנועה';
+          document.getElementById('entryModalSubtitle').classList.add('hidden');
+          document.getElementById('entrySubmitBtn').textContent = 'עדכן';
+          document.getElementById('entryIdInput').value = entry.id;
+          document.getElementById('entryModeInput').value = 'admin';
+          document.getElementById('entryDateInput').value = entry.date;
+          document.getElementById('entryNoteInput').value = entry.note || '';
+
+          if (acc.type === 'work') {
+            document.getElementById('entryHoursGroup').classList.remove('hidden');
+            document.getElementById('entryAmountGroup').classList.add('hidden');
+            document.getElementById('entryHoursInput').required = true;
+            document.getElementById('entryAmountInput').required = false;
+            document.getElementById('entryHoursInput').value = entry.hours;
+            document.getElementById('entryHoursPreview').textContent = `שווי מחושב: ${formatCurrency((entry.hours || 0) * acc.hourlyRate)}`;
+          } else {
+            document.getElementById('entryHoursGroup').classList.add('hidden');
+            document.getElementById('entryAmountGroup').classList.remove('hidden');
+            document.getElementById('entryHoursInput').required = false;
+            document.getElementById('entryAmountInput').required = true;
+            document.getElementById('entryAmountInput').value = entry.amount;
+          }
+          openModal('entryModal');
+        } else if (delBtn) {
+          pendingDeleteId = delBtn.getAttribute('data-delete-entry');
+          openModal('confirmDeleteModal');
+        }
+      });
+
+      // Confirm Delete
+      document.getElementById('confirmDeleteBtn').addEventListener('click', () => {
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (acc && pendingDeleteId) {
+          acc.entries = acc.entries.filter(x => x.id !== pendingDeleteId);
+          pendingDeleteId = null;
+          saveState();
+          closeModal('confirmDeleteModal');
+          render();
+          showToast('השורה נמחקה');
+        }
+      });
+
+      // Admin: Add Child
+      document.getElementById('openAddChildBtn').addEventListener('click', () => {
+        document.getElementById('childModalTitle').textContent = 'הוספת ילד חדש';
+        document.getElementById('editChildIdInput').value = '';
+        document.getElementById('childNameInput').value = '';
+        document.getElementById('childPinInput').value = '';
+        document.getElementById('newChildAccountsSetup').classList.remove('hidden');
+        openModal('childModal');
+      });
+
+      // Admin: Edit Selected Child
+      document.getElementById('editSelectedChildBtn').addEventListener('click', () => {
+        const child = state.children.find(c => c.id === session.childId);
+        if (!child) return;
+        document.getElementById('childModalTitle').textContent = `עריכת פרטים — ${child.name}`;
+        document.getElementById('editChildIdInput').value = child.id;
+        document.getElementById('childNameInput').value = child.name;
+        document.getElementById('childPinInput').value = child.pin;
+        document.getElementById('newChildAccountsSetup').classList.add('hidden');
+        openModal('childModal');
+      });
+
+      // Save Child Form
+      document.getElementById('childForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const editId = document.getElementById('editChildIdInput').value;
+        const name = document.getElementById('childNameInput').value.trim();
+        const pin = document.getElementById('childPinInput').value.trim();
+
+        if (editId) {
+          const child = state.children.find(c => c.id === editId);
+          if (child) {
+            child.name = name;
+            child.pin = pin;
+          }
+          showToast('פרטי הילד עודכנו');
+        } else {
+          const newChildId = 'child_' + Date.now();
+          state.children.push({ id: newChildId, name, pin, color: 'indigo' });
+
+          if (document.getElementById('createSavingsAccCheck').checked) {
+            state.accounts.push({
+              id: newChildId + '_savings',
+              childId: newChildId,
+              name: `${name} חיסכון`,
+              type: 'savings',
+              monthlyRate: 0.05,
+              hourlyRate: 0,
+              goal: null,
+              combineGoalWithAccountId: null,
+              entries: []
+            });
+          }
+          if (document.getElementById('createWorkAccCheck').checked) {
+            state.accounts.push({
+              id: newChildId + '_work',
+              childId: newChildId,
+              name: `${name} עבודה`,
+              type: 'work',
+              monthlyRate: 0.10,
+              hourlyRate: 30,
+              goal: null,
+              combineGoalWithAccountId: null,
+              entries: []
+            });
+          }
+          session.childId = newChildId;
+          session.activeAccountId = null;
+          showToast(`הילד ${name} נוסף בהצלחה`);
+        }
+
+        saveState();
+        closeModal('childModal');
+        render();
+      });
+
+      // Edit Account Params
+      document.getElementById('editAccountParamsBtn').addEventListener('click', () => {
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc) return;
+        document.getElementById('paramNameInput').value = acc.name;
+        document.getElementById('paramRateInput').value = (acc.monthlyRate * 100).toFixed(1);
+        document.getElementById('paramGoalInput').value = acc.goal || '';
+        if (acc.type === 'work') {
+          document.getElementById('paramHourlyGroup').classList.remove('hidden');
+          document.getElementById('paramHourlyInput').value = acc.hourlyRate;
+        } else {
+          document.getElementById('paramHourlyGroup').classList.add('hidden');
+        }
+        openModal('accountParamsModal');
+      });
+
+      document.getElementById('accountParamsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const acc = state.accounts.find(a => a.id === session.activeAccountId);
+        if (!acc) return;
+        acc.name = document.getElementById('paramNameInput').value.trim();
+        acc.monthlyRate = (Number(document.getElementById('paramRateInput').value) || 0) / 100;
+        const goalVal = Number(document.getElementById('paramGoalInput').value);
+        acc.goal = goalVal > 0 ? goalVal : null;
+        if (acc.type === 'work') {
+          acc.hourlyRate = Number(document.getElementById('paramHourlyInput').value) || 30;
+        }
+        saveState();
+        closeModal('accountParamsModal');
+        render();
+        showToast('הגדרות החשבון עודכנו');
+      });
+
+      // Add New Account for currently viewed child
+      document.getElementById('addAccountBtn').addEventListener('click', () => {
+        document.getElementById('newAccNameInput').value = '';
+        document.getElementById('newAccTypeSelect').value = 'savings';
+        document.getElementById('newAccHourlyWrap').classList.add('hidden');
+        openModal('newAccountModal');
+      });
+
+      document.getElementById('newAccTypeSelect').addEventListener('change', (e) => {
+        if (e.target.value === 'work') {
+          document.getElementById('newAccHourlyWrap').classList.remove('hidden');
+        } else {
+          document.getElementById('newAccHourlyWrap').classList.add('hidden');
+        }
+      });
+
+      document.getElementById('newAccountForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const type = document.getElementById('newAccTypeSelect').value;
+        const newId = 'acc_' + Date.now();
+        state.accounts.push({
+          id: newId,
+          childId: session.childId,
+          name: document.getElementById('newAccNameInput').value.trim(),
+          type,
+          monthlyRate: (Number(document.getElementById('newAccRateInput').value) || 0) / 100,
+          hourlyRate: type === 'work' ? (Number(document.getElementById('newAccHourlyInput').value) || 30) : 0,
+          goal: null,
+          combineGoalWithAccountId: null,
+          entries: []
+        });
+        session.activeAccountId = newId;
+        saveState();
+        closeModal('newAccountModal');
+        render();
+        showToast('חשבון חדש נוצר');
+      });
+
+      // Admin Settings & Backup
+      document.getElementById('openAdminSettingsBtn').addEventListener('click', () => {
+        document.getElementById('newAdminCodeInput').value = '';
+        document.getElementById('firebaseUrlInput').value = getFirebaseUrl();
+        updateCloudBadge(getFirebaseUrl() ? 'connected' : 'local');
+        openModal('adminSettingsModal');
+      });
+
+      document.getElementById('firebaseConfigForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = document.getElementById('firebaseUrlInput').value.trim().replace(/\/+$/, '');
+        if (!url.startsWith('https://')) {
+          showToast('יש להזין כתובת https:// תקינה');
+          return;
+        }
+        try { localStorage.setItem(FIREBASE_URL_KEY, url); } catch (err) {}
+        await pullFromFirebase(false);
+      });
+
+      document.getElementById('syncNowBtn').addEventListener('click', () => {
+        pullFromFirebase(false);
+      });
+
+      document.getElementById('disconnectFirebaseBtn').addEventListener('click', () => {
+        try { localStorage.removeItem(FIREBASE_URL_KEY); } catch (err) {}
+        document.getElementById('firebaseUrlInput').value = '';
+        updateCloudBadge('local');
+        showToast('החיבור לענן נותק');
+      });
+
+      document.getElementById('downloadGithubHtmlBtn').addEventListener('click', () => {
+        const url = getFirebaseUrl() || document.getElementById('firebaseUrlInput').value.trim().replace(/\/+$/, '');
+        let docHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        if (url && url.startsWith('https://')) {
+          docHtml = docHtml.replace(/const DEFAULT_FIREBASE_URL = '[^']*';/, `const DEFAULT_FIREBASE_URL = '${url}';`);
+        }
+        const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+        const dlUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = dlUrl;
+        a.download = 'index.html';
+        a.click();
+        URL.revokeObjectURL(dlUrl);
+        showToast('קובץ index.html הורד ומוכן להעלאה ל-GitHub');
+      });
+
+      document.getElementById('changePinForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newCode = document.getElementById('newAdminCodeInput').value.trim();
+        if (newCode.length >= 4) {
+          state.adminCode = newCode;
+          saveState();
+          document.getElementById('newAdminCodeInput').value = '';
+          showToast('קוד ה-ADMIN עודכן');
+        }
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kids-savings-backup-${getTodayISO()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('קובץ הגיבוי הורד');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const imported = JSON.parse(ev.target.result);
+            if (imported && Array.isArray(imported.accounts) && Array.isArray(imported.children)) {
+              state = imported;
+              saveState();
+              closeModal('adminSettingsModal');
+              render();
+              showToast('הנתונים שוחזרו בהצלחה');
+            }
+          } catch (err) {
+            showToast('קובץ גיבוי לא תקין');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('resetDataBtn').addEventListener('click', () => {
+        state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        saveState();
+        closeModal('adminSettingsModal');
+        render();
+        showToast('הנתונים אופסו לקובץ האקסל המקורי');
+      });
+
+      render();
+      if (getFirebaseUrl()) {
+        pullFromFirebase(true);
+        setInterval(() => pullFromFirebase(true), 10000);
+      } else {
+        updateCloudBadge('local');
+      }
+    });
+  </script>
+</body>
+</html>
