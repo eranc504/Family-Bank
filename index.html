@@ -647,6 +647,19 @@
     let pendingDeleteId = null;
     let chartInstance = null;
 
+    // Firebase drops empty arrays, so restore them after loading cloud data.
+    function normalizeState(st) {
+      if (!st) return st;
+      st.children = Array.isArray(st.children) ? st.children : [];
+      st.accounts = Array.isArray(st.accounts) ? st.accounts : [];
+      st.accounts.forEach(acc => {
+        if (!Array.isArray(acc.entries)) acc.entries = [];
+        if (acc.goal === undefined) acc.goal = null;
+        if (acc.combineGoalWithAccountId === undefined) acc.combineGoalWithAccountId = null;
+      });
+      return st;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -654,7 +667,7 @@
           const parsed = JSON.parse(raw);
           if (parsed && Array.isArray(parsed.children) && Array.isArray(parsed.accounts)) {
             if (!parsed.calcDate) parsed.calcDate = getTodayISO();
-            return parsed;
+            return normalizeState(parsed);
           }
         }
       } catch (e) {}
@@ -794,7 +807,7 @@
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && Array.isArray(data.children) && Array.isArray(data.accounts)) {
-          state = data;
+          state = normalizeState(data);
           if (!state.calcDate) state.calcDate = getTodayISO();
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
           render();
