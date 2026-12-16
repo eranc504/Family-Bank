@@ -277,6 +277,30 @@
     <span id="toastMessage"></span>
   </div>
 
+  <!-- Modal: Family Cloud Login -->
+  <div id="familyLoginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">התחברות משפחתית לענן</h3>
+        <button type="button" data-close-modal="familyLoginModal" class="text-slate-400 hover:text-slate-600 cursor-pointer">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-sm text-slate-600">התחברות חד פעמית בכל מכשיר כדי לסנכרן את הנתונים בצורה מאובטחת. בלי התחברות האפליקציה עובדת מקומית בלבד.</p>
+      <form id="familyLoginForm" class="space-y-3">
+        <input type="email" id="familyEmailInput" placeholder="אימייל משפחתי" required autocomplete="username"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none text-sm" dir="ltr" />
+        <input type="password" id="familyPasswordInput" placeholder="סיסמה" required autocomplete="current-password"
+          class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none text-sm" dir="ltr" />
+        <p id="familyLoginError" class="hidden text-xs text-rose-600 font-semibold">אימייל או סיסמה שגויים.</p>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" data-close-modal="familyLoginModal" class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer">המשך מקומית</button>
+          <button type="submit" class="px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer">התחבר</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: PIN Login -->
   <div id="pinLoginModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
     <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 space-y-4">
@@ -543,6 +567,9 @@
   <script>
     const STORAGE_KEY = 'kids_savings_tracker_v2';
     const FIREBASE_URL_KEY = 'kids_savings_firebase_url';
+    const FIREBASE_API_KEY = 'AIzaSyBW9XrMjlBCtqIS3rh02fhwSQiWlTTn-UE';
+    const FB_AUTH_KEY = 'kids_savings_fb_auth';
+    const FB_EMAIL_KEY = 'kids_savings_fb_email';
     const DEFAULT_FIREBASE_URL = 'https://child-saving-f2f5d-default-rtdb.europe-west1.firebasedatabase.app';
 
     function getTodayISO() {
@@ -645,6 +672,73 @@
       return '';
     }
 
+    // ---- Firebase Auth (family account, REST) ----
+    let fbAuth = null;
+    try { fbAuth = JSON.parse(localStorage.getItem(FB_AUTH_KEY) || 'null'); } catch (e) {}
+
+    function saveFbAuth(a) {
+      fbAuth = a;
+      try {
+        if (a) localStorage.setItem(FB_AUTH_KEY, JSON.stringify(a));
+        else localStorage.removeItem(FB_AUTH_KEY);
+      } catch (e) {}
+    }
+
+    function applyAuthResponse(d) {
+      saveFbAuth({
+        idToken: d.idToken || d.id_token,
+        refreshToken: d.refreshToken || d.refresh_token,
+        expiresAt: Date.now() + (Number(d.expiresIn || d.expires_in) - 60) * 1000
+      });
+    }
+
+    async function fbSignIn(email, password) {
+      const res = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + FIREBASE_API_KEY, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, returnSecureToken: true })
+      });
+      if (!res.ok) throw new Error('auth');
+      applyAuthResponse(await res.json());
+    }
+
+    async function getIdToken() {
+      if (!fbAuth) return null;
+      if (Date.now() < fbAuth.expiresAt) return fbAuth.idToken;
+      try {
+        const res = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FIREBASE_API_KEY, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(fbAuth.refreshToken)
+        });
+        if (!res.ok) throw new Error('refresh');
+        applyAuthResponse(await res.json());
+        return fbAuth.idToken;
+      } catch (e) {
+        saveFbAuth(null);
+        return null;
+      }
+    }
+
+    // Authenticated fetch to the realtime DB. Returns null when not signed in.
+    async function fbFetch(url, path, options) {
+      const token = await getIdToken();
+      if (!token) { updateCloudBadge('local'); return null; }
+      const res = await fetch(`${url}/${path}.json?auth=${encodeURIComponent(token)}`, options);
+      if (res.status === 401 || res.status === 403) {
+        saveFbAuth(null);
+        updateCloudBadge('error');
+        return null;
+      }
+      return res;
+    }
+
+    function requireFamilyLogin() {
+      if (!getFirebaseUrl() || fbAuth) return;
+      try { document.getElementById('familyEmailInput').value = localStorage.getItem(FB_EMAIL_KEY) || ''; } catch (e) {}
+      openModal('familyLoginModal');
+    }
+
     function updateCloudBadge(status, label) {
       const dot = document.getElementById('cloudStatusDot');
       const text = document.getElementById('cloudStatusText');
@@ -674,11 +768,12 @@
       if (!url) return;
       try {
         updateCloudBadge('syncing');
-        const res = await fetch(`${url}/family_bank.json`, {
+        const res = await fbFetch(url, 'family_bank', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(state)
         });
+        if (!res) return;
         if (!res.ok) throw new Error('HTTP ' + res.status);
         updateCloudBadge('connected');
       } catch (e) {
@@ -694,7 +789,8 @@
       }
       try {
         if (!silent) updateCloudBadge('syncing');
-        const res = await fetch(`${url}/family_bank.json`);
+        const res = await fbFetch(url, 'family_bank');
+        if (!res) { if (!silent) requireFamilyLogin(); return; }
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         if (data && Array.isArray(data.children) && Array.isArray(data.accounts)) {
@@ -1817,7 +1913,25 @@
         pullFromFirebase(false);
       });
 
+      document.getElementById('familyLoginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('familyEmailInput').value.trim();
+        const password = document.getElementById('familyPasswordInput').value;
+        const err = document.getElementById('familyLoginError');
+        err.classList.add('hidden');
+        try {
+          await fbSignIn(email, password);
+          try { localStorage.setItem(FB_EMAIL_KEY, email); } catch (e2) {}
+          document.getElementById('familyPasswordInput').value = '';
+          closeModal('familyLoginModal');
+          await pullFromFirebase(false);
+        } catch (e3) {
+          err.classList.remove('hidden');
+        }
+      });
+
       document.getElementById('disconnectFirebaseBtn').addEventListener('click', () => {
+        saveFbAuth(null);
         try { localStorage.removeItem(FIREBASE_URL_KEY); } catch (err) {}
         document.getElementById('firebaseUrlInput').value = '';
         updateCloudBadge('local');
@@ -1894,6 +2008,7 @@
 
       render();
       if (getFirebaseUrl()) {
+        requireFamilyLogin();
         pullFromFirebase(true);
         setInterval(() => pullFromFirebase(true), 10000);
       } else {
