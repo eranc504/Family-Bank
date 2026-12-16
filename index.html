@@ -499,7 +499,7 @@
         </div>
         <div>
           <label for="childPinInput" class="block text-xs font-semibold text-slate-700 mb-1">קוד כניסה אישי לילד/ה</label>
-          <input type="text" id="childPinInput" required minlength="2" placeholder="לדוגמה: 3333" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          <input type="password" id="childPinInput" autocomplete="new-password" placeholder="קוד חדש" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
         </div>
         <div id="newChildAccountsSetup" class="space-y-3 pt-2 border-t border-slate-200">
           <p class="text-xs font-bold text-slate-700">חשבונות ראשוניים לפתיחה:</p>
@@ -688,11 +688,10 @@
     }
 
     const DEFAULT_STATE = {
-      adminCode: '1234',
       calcDate: getTodayISO(),
       children: [
-        { id: 'ella', name: 'אלה', pin: '1111', color: 'indigo' },
-        { id: 'peleg', name: 'פלג', pin: '2222', color: 'emerald' }
+        { id: 'ella', name: 'אלה', color: 'indigo' },
+        { id: 'peleg', name: 'פלג', color: 'emerald' }
       ],
       accounts: [
         {
@@ -765,6 +764,73 @@
         if (acc.combineGoalWithAccountId === undefined) acc.combineGoalWithAccountId = null;
       });
       return st;
+    }
+
+    // ---- Access codes: salted PBKDF2 hashes, never stored or shown in clear ----
+    const CODE_MIN_LEN = 4;
+    const LOCK_KEY = 'kids_savings_code_lock';
+
+    function bytesToHex(buf) {
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    function hexToBytes(hex) {
+      const out = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+      return out;
+    }
+    async function derive(code, saltBytes) {
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: saltBytes, iterations: 100000, hash: 'SHA-256' }, key, 256);
+      return bytesToHex(bits);
+    }
+    async function makeCodeRecord(code) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      return 'v1$' + bytesToHex(salt) + '$' + await derive(code, salt);
+    }
+    async function verifyCode(code, record) {
+      if (typeof record !== 'string') return false;
+      const parts = record.split('$');
+      if (parts.length !== 3 || parts[0] !== 'v1') return false;
+      return (await derive(code, hexToBytes(parts[1]))) === parts[2];
+    }
+
+    // Convert any legacy clear-text codes into hashes. Returns true when something changed.
+    async function migrateCodes() {
+      let changed = false;
+      if (state.adminCode) {
+        state.adminHash = await makeCodeRecord(String(state.adminCode));
+        delete state.adminCode;
+        changed = true;
+      }
+      for (const c of state.children) {
+        if (c.pin !== undefined && c.pin !== null && c.pin !== '') {
+          c.pinHash = await makeCodeRecord(String(c.pin));
+          changed = true;
+        }
+        if ('pin' in c) { delete c.pin; changed = true; }
+      }
+      if (changed) saveState();
+      return changed;
+    }
+
+    // Brute-force guard: 5 wrong codes lock this device for 1 minute, doubling each time (max 15 min).
+    function getLockInfo() {
+      try { return JSON.parse(localStorage.getItem(LOCK_KEY) || '{"fails":0,"until":0}'); } catch (e) { return { fails: 0, until: 0 }; }
+    }
+    function lockSecondsLeft() {
+      return Math.max(0, Math.ceil((getLockInfo().until - Date.now()) / 1000));
+    }
+    function registerFailedCode() {
+      const info = getLockInfo();
+      info.fails += 1;
+      if (info.fails >= 5) {
+        const minutes = Math.min(15, Math.pow(2, info.fails - 5));
+        info.until = Date.now() + minutes * 60000;
+      }
+      try { localStorage.setItem(LOCK_KEY, JSON.stringify(info)); } catch (e) {}
+    }
+    function clearFailedCodes() {
+      try { localStorage.removeItem(LOCK_KEY); } catch (e) {}
     }
 
     function loadState() {
@@ -917,6 +983,7 @@
           state = normalizeState(data);
           if (!state.calcDate) state.calcDate = getTodayISO();
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+          migrateCodes().catch(() => {});
           render();
           if (!silent) showToast('הנתונים סונכרנו מהענן');
         } else if (data === null) {
@@ -1597,7 +1664,7 @@
         pendingAuthTarget = { role: 'child', childId };
         document.getElementById('pinModalTitle').textContent = `כניסה לחשבון של ${child.name}`;
         document.getElementById('pinModalDesc').textContent = `הזן את הקוד האישי של ${child.name} כדי לצפות בחיסכון ולדווח שעות.`;
-        document.getElementById('pinHintText').textContent = `קוד ברירת מחדל: ${child.pin} (ניתן לשינוי ע״י ADMIN)`;
+        document.getElementById('pinHintText').textContent = '';
         document.getElementById('pinLoginError').classList.add('hidden');
         document.getElementById('pinCodeInput').value = '';
         openModal('pinLoginModal');
@@ -1608,41 +1675,88 @@
         pendingAuthTarget = { role: 'admin' };
         document.getElementById('pinModalTitle').textContent = 'כניסת הורה / ADMIN';
         document.getElementById('pinModalDesc').textContent = 'הזן את קוד ה-ADMIN לניהול כל הילדים, הפקדות ומשיכות ואישור שעות עבודה.';
-        document.getElementById('pinHintText').textContent = 'קוד ברירת מחדל להתנסות: 1234';
+        document.getElementById('pinHintText').textContent = (state.adminHash || state.adminCode) ? '' : 'עדיין לא נקבע קוד הורה. הקוד שתזין עכשיו יהפוך לקוד ההורה.';
         document.getElementById('pinLoginError').classList.add('hidden');
         document.getElementById('pinCodeInput').value = '';
         openModal('pinLoginModal');
         setTimeout(() => document.getElementById('pinCodeInput').focus(), 50);
       });
 
-      document.getElementById('pinLoginForm').addEventListener('submit', (e) => {
+      document.getElementById('pinLoginForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const code = document.getElementById('pinCodeInput').value.trim();
+        const errEl = document.getElementById('pinLoginError');
         if (!pendingAuthTarget) return;
 
+        const wait = lockSecondsLeft();
+        if (wait > 0) {
+          errEl.textContent = `יותר מדי ניסיונות שגויים. אפשר לנסות שוב בעוד ${wait} שניות.`;
+          errEl.classList.remove('hidden');
+          return;
+        }
+        errEl.textContent = 'קוד שגוי, נסה שנית.';
+
+        let ok = false;
+        let firstTimeAdmin = false;
+        try {
+          if (pendingAuthTarget.role === 'admin') {
+            if (state.adminHash) {
+              ok = await verifyCode(code, state.adminHash);
+            } else if (state.adminCode) {
+              ok = code === String(state.adminCode);
+              if (ok) await migrateCodes();
+            } else if (code.length >= CODE_MIN_LEN) {
+              state.adminHash = await makeCodeRecord(code);
+              saveState();
+              ok = true;
+              firstTimeAdmin = true;
+            } else {
+              errEl.textContent = `בחר קוד הורה של לפחות ${CODE_MIN_LEN} תווים.`;
+              errEl.classList.remove('hidden');
+              return;
+            }
+          } else if (pendingAuthTarget.role === 'child') {
+            const child = state.children.find(c => c.id === pendingAuthTarget.childId);
+            if (child && child.pinHash) {
+              ok = await verifyCode(code, child.pinHash);
+            } else if (child && child.pin) {
+              ok = code === String(child.pin);
+              if (ok) await migrateCodes();
+            } else if (child) {
+              errEl.textContent = 'עדיין לא נקבע קוד לילד/ה. הורה צריך לקבוע אותו.';
+              errEl.classList.remove('hidden');
+              return;
+            }
+          }
+        } catch (err) {
+          errEl.textContent = 'שגיאה בבדיקת הקוד. נסה שוב.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        if (!ok) {
+          registerFailedCode();
+          errEl.classList.remove('hidden');
+          return;
+        }
+
+        clearFailedCodes();
+        errEl.classList.add('hidden');
         if (pendingAuthTarget.role === 'admin') {
-          if (code === state.adminCode) {
-            session.role = 'admin';
-            session.childId = state.children[0]?.id || null;
-            session.activeAccountId = null;
-            closeModal('pinLoginModal');
-            render();
-            showToast('התחברת כ-ADMIN');
-          } else {
-            document.getElementById('pinLoginError').classList.remove('hidden');
-          }
-        } else if (pendingAuthTarget.role === 'child') {
+          session.role = 'admin';
+          session.childId = state.children[0]?.id || null;
+          session.activeAccountId = null;
+          closeModal('pinLoginModal');
+          render();
+          showToast(firstTimeAdmin ? 'קוד ההורה נקבע. התחברת כ-ADMIN' : 'התחברת כ-ADMIN');
+        } else {
           const child = state.children.find(c => c.id === pendingAuthTarget.childId);
-          if (child && code === child.pin) {
-            session.role = 'child';
-            session.childId = child.id;
-            session.activeAccountId = null;
-            closeModal('pinLoginModal');
-            render();
-            showToast(`שלום ${child.name}!`);
-          } else {
-            document.getElementById('pinLoginError').classList.remove('hidden');
-          }
+          session.role = 'child';
+          session.childId = child.id;
+          session.activeAccountId = null;
+          closeModal('pinLoginModal');
+          render();
+          showToast(`שלום ${child.name}!`);
         }
       });
 
@@ -1880,6 +1994,8 @@
         document.getElementById('editChildIdInput').value = '';
         document.getElementById('childNameInput').value = '';
         document.getElementById('childPinInput').value = '';
+        document.getElementById('childPinInput').required = true;
+        document.getElementById('childPinInput').placeholder = `קוד של לפחות ${CODE_MIN_LEN} תווים`;
         document.getElementById('newChildAccountsSetup').classList.remove('hidden');
         openModal('childModal');
       });
@@ -1890,27 +2006,35 @@
         document.getElementById('childModalTitle').textContent = `עריכת פרטים — ${child.name}`;
         document.getElementById('editChildIdInput').value = child.id;
         document.getElementById('childNameInput').value = child.name;
-        document.getElementById('childPinInput').value = child.pin;
+        document.getElementById('childPinInput').value = '';
+        document.getElementById('childPinInput').required = !child.pinHash && !child.pin;
+        document.getElementById('childPinInput').placeholder = 'השאר ריק כדי לא לשנות את הקוד';
         document.getElementById('newChildAccountsSetup').classList.add('hidden');
         openModal('childModal');
       });
 
-      document.getElementById('childForm').addEventListener('submit', (e) => {
+      document.getElementById('childForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const editId = document.getElementById('editChildIdInput').value;
         const name = document.getElementById('childNameInput').value.trim();
         const pin = document.getElementById('childPinInput').value.trim();
 
+        if (pin && pin.length < CODE_MIN_LEN) {
+          showToast(`הקוד חייב להכיל לפחות ${CODE_MIN_LEN} תווים`);
+          return;
+        }
+        const pinHash = pin ? await makeCodeRecord(pin) : null;
+
         if (editId) {
           const child = state.children.find(c => c.id === editId);
           if (child) {
             child.name = name;
-            child.pin = pin;
+            if (pinHash) { child.pinHash = pinHash; delete child.pin; }
           }
           showToast('פרטי הילד עודכנו');
         } else {
           const newChildId = 'child_' + Date.now();
-          state.children.push({ id: newChildId, name, pin, color: 'indigo' });
+          state.children.push({ id: newChildId, name, pinHash, color: 'indigo' });
 
           if (document.getElementById('createSavingsAccCheck').checked) {
             state.accounts.push({
@@ -2080,11 +2204,12 @@
         showToast('קובץ index.html הורד ומוכן להעלאה ל-GitHub');
       });
 
-      document.getElementById('changePinForm').addEventListener('submit', (e) => {
+      document.getElementById('changePinForm').addEventListener('submit', async (e) => {
         e.preventDefault();
         const newCode = document.getElementById('newAdminCodeInput').value.trim();
-        if (newCode.length >= 4) {
-          state.adminCode = newCode;
+        if (newCode.length >= CODE_MIN_LEN) {
+          state.adminHash = await makeCodeRecord(newCode);
+          delete state.adminCode;
           saveState();
           document.getElementById('newAdminCodeInput').value = '';
           showToast('קוד ה-ADMIN עודכן');
@@ -2139,6 +2264,7 @@
         setInterval(() => pullFromFirebase(true), 10000);
       } else {
         updateCloudBadge('local');
+        migrateCodes().catch(() => {});
       }
     });
   </script>
