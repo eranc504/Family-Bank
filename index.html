@@ -277,7 +277,11 @@
       <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="border-b border-slate-200 px-4 sm:px-6 pt-4 pb-0 flex flex-wrap items-center justify-between gap-3">
           <div class="flex items-center gap-2 overflow-x-auto pb-3" id="accountTabs" role="tablist"></div>
-          <div id="adminAddAccountWrap" class="hidden pb-3">
+          <div id="adminAddAccountWrap" class="hidden pb-3 flex items-center gap-2 flex-wrap">
+            <button id="openAnnualPlanBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-100 text-amber-900 hover:bg-amber-200 text-xs font-bold transition cursor-pointer">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              פתח חיסכון 20% שנתי לכל הילדים
+            </button>
             <button id="addAccountBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition cursor-pointer">
               <i data-lucide="plus-circle" class="w-4 h-4"></i>
               חשבון חדש לילד
@@ -536,7 +540,7 @@
         </div>
         <div>
           <label for="paramRateInput" class="block text-xs font-semibold text-slate-700 mb-1">ריבית חודשית (%)</label>
-          <input type="number" step="0.1" min="0" id="paramRateInput" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
+          <input type="number" step="any" min="0" id="paramRateInput" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-500 focus:outline-none text-sm tabular-nums" />
           <p class="text-xs text-slate-400 mt-1">לדוגמה: 5 עבור 5% בחודש (0.05), 10 עבור 10% בחודש (0.10)</p>
         </div>
         <div id="paramHourlyGroup" class="hidden">
@@ -1004,6 +1008,18 @@
       pushToFirebase();
     }
 
+    // Accounts with annualRate are quoted per year; all others per month.
+    function rateText(acc, digits = 1) {
+      return acc.annualRate
+        ? `${+(acc.annualRate * 100).toFixed(2)}% שנתי`
+        : `${(acc.monthlyRate * 100).toFixed(digits)}%`;
+    }
+    function rateLine(acc) {
+      return acc.annualRate ? `ריבית: ${rateText(acc)}` : `ריבית חודשית: ${rateText(acc)}`;
+    }
+
+    const ANNUAL_PLAN_RATE = 0.20;
+
     function formatCurrency(num) {
       return new Intl.NumberFormat('he-IL', {
         style: 'currency',
@@ -1337,7 +1353,7 @@
                 <span class="icon-bubble" style="background:${tone.bubble};color:#fff"><i data-lucide="${tone.icon}" class="w-5 h-5"></i></span>
                 <span class="text-base font-bold truncate">${acc.name}</span>
               </div>
-              <span class="text-sm font-bold px-3 py-1 rounded-full bg-white/80 tabular-nums">ריבית ${(acc.monthlyRate * 100).toFixed(0)}%</span>
+              <span class="text-sm font-bold px-3 py-1 rounded-full bg-white/80 tabular-nums">ריבית ${rateText(acc, 0)}</span>
             </div>
             <div class="stat-amount tabular-nums">${formatCurrency(m.totalBalance)}</div>
             <div class="text-sm flex items-center gap-2 flex-wrap opacity-90">
@@ -1420,14 +1436,14 @@
         badge.textContent = 'חשבון עבודה';
         badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800';
         document.getElementById('addEntryBtnText').textContent = 'הוסף שעות מאושרות';
-        document.getElementById('activeAccountMeta').textContent = `תעריף שעתי: ${formatCurrency(activeAcc.hourlyRate)} • ריבית חודשית: ${(activeAcc.monthlyRate * 100).toFixed(1)}%`;
+        document.getElementById('activeAccountMeta').textContent = `תעריף שעתי: ${formatCurrency(activeAcc.hourlyRate)} • ${rateLine(activeAcc)}`;
         childSubmitBtn.classList.toggle('hidden', isAdmin);
         withdrawalShortcutBtn.classList.add('hidden');
       } else {
         badge.textContent = 'חשבון חיסכון';
         badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
         document.getElementById('addEntryBtnText').textContent = 'הוסף הפקדה';
-        document.getElementById('activeAccountMeta').textContent = `ריבית חודשית: ${(activeAcc.monthlyRate * 100).toFixed(1)}% • משיכה נרשמת במינוס ומחושבת ריבית שלילית`;
+        document.getElementById('activeAccountMeta').textContent = `${rateLine(activeAcc)} • משיכה נרשמת במינוס ומחושבת ריבית שלילית`;
         childSubmitBtn.classList.add('hidden');
         withdrawalShortcutBtn.classList.toggle('hidden', !isAdmin);
       }
@@ -1442,8 +1458,8 @@
         `
         : `
           <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200">
-            <div class="text-xs text-slate-500 font-medium">שיעור ריבית חודשי</div>
-            <div class="text-lg sm:text-xl font-bold text-slate-900 mt-1 tabular-nums">${(activeAcc.monthlyRate * 100).toFixed(1)}%</div>
+            <div class="text-xs text-slate-500 font-medium">${activeAcc.annualRate ? 'שיעור ריבית שנתי' : 'שיעור ריבית חודשי'}</div>
+            <div class="text-lg sm:text-xl font-bold text-slate-900 mt-1 tabular-nums">${activeAcc.annualRate ? +(activeAcc.annualRate * 100).toFixed(2) + '%' : rateText(activeAcc)}</div>
           </div>
         `;
 
@@ -2076,7 +2092,9 @@
         const acc = state.accounts.find(a => a.id === session.activeAccountId);
         if (!acc) return;
         document.getElementById('paramNameInput').value = acc.name;
-        document.getElementById('paramRateInput').value = (acc.monthlyRate * 100).toFixed(1);
+        const rateField = document.getElementById('paramRateInput');
+        rateField.value = +(acc.monthlyRate * 100).toFixed(4);
+        rateField.dataset.initial = rateField.value;
         document.getElementById('paramGoalInput').value = acc.goal || '';
         if (acc.type === 'work') {
           document.getElementById('paramHourlyGroup').classList.remove('hidden');
@@ -2092,7 +2110,11 @@
         const acc = state.accounts.find(a => a.id === session.activeAccountId);
         if (!acc) return;
         acc.name = document.getElementById('paramNameInput').value.trim();
-        acc.monthlyRate = (Number(document.getElementById('paramRateInput').value) || 0) / 100;
+        const rateField = document.getElementById('paramRateInput');
+        if (rateField.value !== rateField.dataset.initial) {
+          acc.monthlyRate = (Number(rateField.value) || 0) / 100;
+          delete acc.annualRate;
+        }
         const goalVal = Number(document.getElementById('paramGoalInput').value);
         acc.goal = goalVal > 0 ? goalVal : null;
         if (acc.type === 'work') {
@@ -2102,6 +2124,31 @@
         closeModal('accountParamsModal');
         render();
         showToast('הגדרות החשבון עודכנו');
+      });
+
+      document.getElementById('openAnnualPlanBtn').addEventListener('click', () => {
+        const missing = state.children.filter(c => !state.accounts.some(a => a.id === `${c.id}_save20`));
+        if (missing.length === 0) {
+          showToast('לכל הילדים כבר יש חיסכון 20% שנתי');
+          return;
+        }
+        if (!confirm(`לפתוח חשבון חיסכון 20% שנתי עבור: ${missing.map(c => c.name).join(', ')}?`)) return;
+        missing.forEach(c => state.accounts.push({
+          id: `${c.id}_save20`,
+          childId: c.id,
+          name: `${c.name} חיסכון 20%`,
+          type: 'savings',
+          monthlyRate: ANNUAL_PLAN_RATE / 12,
+          annualRate: ANNUAL_PLAN_RATE,
+          hourlyRate: 0,
+          goal: null,
+          combineGoalWithAccountId: null,
+          entries: []
+        }));
+        session.activeAccountId = `${session.childId}_save20`;
+        saveState();
+        render();
+        showToast('חשבונות חיסכון 20% שנתי נפתחו');
       });
 
       document.getElementById('addAccountBtn').addEventListener('click', () => {
